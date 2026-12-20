@@ -1,78 +1,145 @@
 # WarmRelay
 
-**Intelligent winter donation and delivery coordination platform — India-first.**
+WarmRelay is a web app for coordinating winter donations in Hyderabad. It connects people who want to donate winter essentials with NGOs/shelters that need them, and volunteers who can handle pickup and delivery.
 
-WarmRelay connects donors, NGOs/shelters and volunteers to get winter essentials
-(blankets, jackets, sweaters, caps, socks, food, or any custom item) to people
-who need them. India-first pilot starting in Hyderabad, with a local development
-mode and a serverless AWS deployment (SAM).
+The goal is simple: make sure useful donations actually reach the right place, instead of getting stuck because of poor coordination.
 
-## Why this stands out
+**Live app:** https://staging.d3u9lz92zy0wtm.amplifyapp.com
 
-- **Real problem**: Winter donations pile up while shelters don't know what's
-  available nearby; volunteers duplicate pickups and miss urgent requests.
-- **Intelligent Allocation Engine**: Scores open NGO requests by urgency, distance,
-  quantity and fair distribution — not just "nearest shelter gets everything."
-- **Duplicate-claim prevention**: Atomic DynamoDB conditional writes ensure two
-  volunteers cannot reserve the same donation bundle.
-- **Verified delivery**: A unique delivery code confirms supplies reached the
-  shelter; donors are notified when delivery is confirmed.
-- **Genuine AWS integration**: API Gateway → Lambda → DynamoDB, Cognito auth,
-  an S3 bucket for donation images, SNS notifications, CloudWatch logs and
-  CloudFront for HTTPS frontend hosting.
+## Why this project is needed
 
-## Project structure
+During winter drives, the problem is usually not a lack of willingness to help. The real problems are coordination and visibility:
 
-```
-warmrelay/
-├── backend/                 # Flask backend + business logic (Lambda CodeUri)
-│   ├── run.py               # Local development entry point
-│   ├── handler.py           # AWS Lambda entry point (API Gateway -> serverless-wsgi -> Flask)
-│   ├── requirements.txt     # Runtime dependencies bundled into the Lambda package
-│   └── app/
-│       ├── __init__.py      # App factory, wires repos + services
-│       ├── config.py        # Environment configuration
-│       ├── validation.py    # Input validation helpers (quantity, text)
-│       ├── models/          # Dataclass models (user, donation, request, allocation, delivery)
-│       ├── routes/          # Flask blueprints (auth, donations, requests, allocations, deliveries)
-│       ├── services/        # matching_engine.py, allocation_service.py, notification_service.py
-│       ├── repositories/    # Database-independent repo interfaces + DynamoDB impl
-│       └── infrastructure/  # dynamodb.py, s3.py, cognito.py, google_auth.py, sns.py
-├── frontend/                # HTML/CSS/JS single-page application
-│   ├── index.html
-│   ├── css/style.css
-│   ├── js/{api,app}.js
-│   └── images/
-├── infrastructure/          # AWS SAM template.yaml (single stack: CloudFront, S3, API Gateway, Lambda, DynamoDB, Cognito, SNS)
-├── docs/architecture.md
-├── tests/                   # Pytest tests (run from the repo root)
-├── local_data/              # Local JSON storage (git-ignored; outside backend/ so it is never packaged for Lambda)
-├── test_e2e.py              # End-to-end API walkthrough against a running server
-├── requirements.txt         # Local development + test dependencies
-├── .env.example             # Copy to .env and fill in values (.env is git-ignored)
-├── .gitignore
-└── README.md
-```
+- Donors have blankets, jackets, food, or other essentials, but don't know which nearby shelter needs them right now.
+- NGOs/shelters may urgently need specific items, but requests are scattered across calls, messages, and spreadsheets.
+- Volunteers often don't have a clear pickup/delivery flow, which causes delays or duplicate effort.
+- The same donation can get promised twice, or there is no clear confirmation that supplies were actually delivered.
+
+WarmRelay brings these three roles into one flow. It helps people post real needs, match donations to the most relevant requests, and track delivery until handoff is confirmed.
+
+## What the app covers (features)
+
+### 1. Accounts and roles
+- Sign up as **Donor**, **NGO/Shelter**, or **Volunteer**.
+- Email + password login.
+- **Continue with Google** sign-in.
+- Email OTP verification during signup (production/Cognito flow).
+- Forgot password / reset password using an email code.
+- Session restore (`/api/auth/me`) so users stay signed in after refresh (until token expiry).
+- Profile page where users can view and update their details (name, phone, address, city, pincode, organization). Optional fields can be added, edited, or cleared.
+
+### 2. Donor flow
+- Create a donation with item type (blankets, jackets, sweaters, caps, socks, food, or a custom item), quantity, and location.
+- Use typed address or current location.
+- View donation listings and donation status.
+- Find matching NGO requests for a donation.
+- Allocate part or all of a donation to a selected request.
+
+### 3. NGO/Shelter flow
+- Create a request for needed items with quantity, urgency, and location.
+- View open requests and their status.
+- Delete/complete requests they own (based on app rules).
+- Receive matched donations through the allocation flow.
+
+### 4. Smart matching (allocation engine)
+- Ranks open requests for a donation instead of picking randomly.
+- Scoring considers:
+  - **Urgency** (critical/high/medium/low)
+  - **Distance** between donor and request
+  - **Quantity fit / remaining need**
+  - **Fair distribution boost** so underserved requests are not ignored
+- Returns an explainable ranked list (why a request is a good match).
+
+### 5. Allocation and duplicate-claim protection
+- Donations can be reserved/allocated to requests.
+- Uses atomic conditional updates (DynamoDB condition expression; same rule enforced in local mode) so the same available stock cannot be double-claimed by two users at the same time.
+
+### 6. Volunteer delivery flow
+- Volunteers can see/claim deliveries.
+- Delivery status flow: claimed → picked up → delivered.
+- Delivery confirmation uses a **unique delivery code**.
+- Anyone can verify a delivery code through the verification endpoint/UI flow.
+
+### 7. Dashboard and visibility
+- Dashboard shows key counts like items delivered, requests fulfilled, pending deliveries, and urgent unmet needs.
+- Helps track what is actually moving, not just what was promised.
+
+### 8. Notifications
+- Notification service is wired for delivery-related events (e.g., delivery assigned/confirmed) through SNS in AWS mode.
+- Local mode logs notification events for development.
+
+### 9. Local development mode (no AWS required)
+- Runs fully offline with JSON file storage in `local_data/`.
+- Uses local signed session tokens for auth in local mode.
+- No seeded/fake records are created by the app.
+
+## AWS services used (and why)
+
+This project uses AWS services for a real serverless deployment:
+
+| AWS service | How WarmRelay uses it | Why it is needed |
+|---|---|---|
+| **Amazon API Gateway** | Exposes the REST API (`/prod/api/...`) that the frontend calls. | Gives a managed HTTP entry point for the backend. |
+| **AWS Lambda** | Runs the Flask backend (`serverless-wsgi` handler) without managing servers. | Serverless compute that scales on demand and fits the project’s event/request model. |
+| **Amazon DynamoDB** | Stores users, donations, requests, allocations, and deliveries. | Fast NoSQL storage; conditional writes prevent duplicate donation claims. |
+| **Amazon Cognito** | Handles user pool auth, email OTP verification, password reset, and ID tokens in production. | Secure managed authentication instead of custom password/token infrastructure in prod. |
+| **Amazon S3** | Hosts static frontend files (S3 website hosting in active template) and provides an images bucket for donation images. | Simple static hosting/storage; image bucket is ready for future upload UI. |
+| **Amazon SNS** | Sends/handles delivery notification messages. | Decouples notification delivery from the main app flow. |
+| **Amazon CloudWatch** | Captures Lambda logs/errors. | Debugging and monitoring in production. |
+| **AWS Amplify Hosting** | Hosts the live frontend over HTTPS. | Gives an easy HTTPS frontend URL for the deployed app (important for Google sign-in). |
+| **AWS SAM** | Defines and deploys infrastructure as code (`infrastructure/template.yaml`). | Repeatable deployment and clear resource definitions. |
+
+### Deployment shape (current)
+
+- Frontend: Amplify Hosting (HTTPS) — `https://staging.d3u9lz92zy0wtm.amplifyapp.com`
+- Backend: API Gateway + Lambda
+- Data/Auth: DynamoDB + Cognito
+- Frontend-to-API connection: `frontend/config.js` sets `window.WARMRELAY_API_BASE` to the deployed API URL.
+
+The active SAM template is `infrastructure/template.yaml` (S3 static website + API Gateway + Lambda, no CloudFront).  
+A CloudFront same-origin variant is kept at `infrastructure/template-cloudfront.yaml` for later use.
 
 ## Tech stack
 
-| Layer | Local development | Production (AWS) |
-|-------|-------------------|------------------|
-| Language | Python 3.12 | Python 3.12 |
-| Backend | Flask | Flask on AWS Lambda |
-| API | Flask routes | Amazon API Gateway |
-| Database | JSON files (optional DynamoDB Local) | Amazon DynamoDB |
-| Auth | Signed session tokens (HMAC, 7-day expiry) | Amazon Cognito ID tokens (RS256 via JWKS) |
-| Storage | Local uploads folder | Amazon S3 (bucket provisioned; image upload UI not enabled yet) |
-| Notifications | Console log | Amazon SNS topic |
-| Maps | Leaflet + OpenStreetMap | Leaflet + OpenStreetMap |
-| Hosting | `flask run` | S3 + CloudFront (frontend), Lambda (backend) |
-| IaC | — | AWS SAM (`template.yaml`) |
+- **Backend:** Python 3.12, Flask
+- **Frontend:** HTML, CSS, JavaScript
+- **Maps:** Leaflet + OpenStreetMap
+- **Local storage:** JSON files (`local_data/`, git-ignored)
+- **AWS:** SAM, Lambda, API Gateway, DynamoDB, Cognito, S3, SNS, CloudWatch, Amplify
 
-## Getting started (local)
+## Project structure
 
-1. Clone / unzip the project and open a terminal in `warmrelay/`.
-2. Create and activate a virtual environment:
+```text
+warmrelay/
+  backend/
+    run.py                  # local dev entry point
+    handler.py              # AWS Lambda entry point
+    app/
+      routes/               # auth, donations, requests, allocations, deliveries
+      services/             # matching, allocation, notifications
+      repositories/         # local/DynamoDB repository implementations
+      infrastructure/       # Cognito, DynamoDB, S3, SNS, Google auth
+      models/               # data models
+  frontend/
+    index.html
+    css/style.css
+    js/api.js               # API calls
+    js/app.js               # UI/app logic
+    config.js               # deployed API base URL
+  infrastructure/
+    template.yaml           # active SAM template
+    template-cloudfront.yaml
+  tests/
+  docs/architecture.md
+  .env.example
+```
+
+## Run locally
+
+### Prerequisites
+- Python 3.12+
+
+### Setup
 
 ```bash
 python -m venv venv
@@ -80,242 +147,113 @@ python -m venv venv
 venv\Scripts\activate
 # macOS/Linux
 source venv/bin/activate
-```
 
-3. Install dependencies:
-
-```bash
 pip install -r requirements.txt
+copy .env.example .env   # Windows
+# cp .env.example .env   # macOS/Linux
 ```
 
-4. Copy the example environment file:
+Set these in `.env` for local mode:
 
-```bash
-copy .env.example .env      # Windows
-cp .env.example .env        # macOS/Linux
+```env
+USE_LOCAL_STORAGE=true
+USE_COGNITO=false
 ```
 
-Set `USE_LOCAL_STORAGE=true` and `USE_COGNITO=false` to run fully offline with
-local JSON storage. No AWS account is needed for local development.
-
-5. Run the backend from the `warmrelay/` folder:
+Run:
 
 ```bash
 python backend/run.py
 ```
 
-The API is available at `http://localhost:5000/api`. Flask also serves the
-frontend on the same origin: open **http://localhost:5000/** (use that URL,
-not `file://`, because the frontend calls `/api` on its own origin).
+Open: `http://localhost:5000/`
 
-### Local accounts & sessions
+> Use `localhost:5000` (not `file://`) because the frontend calls the API on the same origin.
 
-Registration is open for any role (donor, NGO, volunteer). Passwords are hashed
-with Werkzeug and verified on sign-in (minimum 6 characters locally, 8 in
-production with Cognito). Google accounts
-have no password and must use **Continue with Google**. Sessions are restored on
-page refresh via `GET /api/auth/me`; an expired/invalid token signs the user out
-cleanly. Nothing is seeded: signing up, signing in with Google, or loading the
-app never creates fake donations, requests or profile details.
+## Google sign-in setup
 
-### Profile & privacy
+- **Local demo mode:** if `GOOGLE_CLIENT_ID` is empty and `GOOGLE_DEMO_MODE=true`, the app shows a local demo Google chooser.
+- **Real Google sign-in:** create a Google OAuth 2.0 Web Client ID and add your frontend origin/redirect URL (for the live app, use the Amplify URL). Then set:
 
-Every user has an editable profile (nav **Profile** link or click your name).
-**Mobile number, address, city, pincode and organisation are all optional** —
-donors who prefer not to share personal details can leave them blank and add,
-edit or clear them at any time.
+```env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_DEMO_MODE=false
+```
 
-- Manual sign-up accepts optional phone/address/city on the form.
-- Google sign-up stores only what Google returns (name, email) plus anything the
-  user explicitly typed — no placeholder city, phone or address is invented.
-- Update via `PUT`/`PATCH /api/auth/profile` with the session token:
-  `{"name", "phone", "address", "city", "pincode", "organization"}`. Empty
-  strings clear a field; email and role cannot be changed here. Invalid phone
-  (not 7–15 digits with optional `+country code`) or pincode (not 6 digits) is
-  rejected while blank is always allowed.
-- The signup, donate, request and profile forms validate input, disable submit
-  buttons while requests are in flight, and show clear error messages with HTTP
-  status codes.
+For AWS deployment, pass the same value as `GoogleClientId`.
 
-### Continue with Google
-Both the Sign in and Sign up pages have a **Continue with Google** button.
-
-- **Local dev (offline demo)**: with `GOOGLE_CLIENT_ID` empty and
-  `GOOGLE_DEMO_MODE=true`, clicking the button opens a Google-style account
-  chooser with two sample accounts plus a "use another account" form. The form
-  asks **I am joining as** (donor / NGO / shelter / volunteer); the chosen
-  role is stored on the WarmRelay user. Choosing
-  an account creates (or signs into) a WarmRelay user with `auth_provider`
-  `google_demo` — no Google Cloud project or internet needed.
-  When continuing from the Sign up form, the role, city and optional profile
-  fields already typed there are carried over and used.
-- **Real Google accounts**: create an OAuth 2.0 **Web application** client in
-  Google Cloud Console, add `http://localhost:5000` to the authorised redirect
-  URIs, then set in `.env`:
-  ```env
-  GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-  GOOGLE_CLIENT_SECRET=your-client-secret
-  GOOGLE_DEMO_MODE=false
-  ```
-  Restart the server. The button now redirects to Google's OAuth consent screen,
-  receives a signed ID token (`id_token`) on the redirect, and the backend
-  verifies it (RS256 signature against Google's JWKS, audience, issuer, expiry,
-  `email_verified`, nonce/state) at `POST /api/auth/google` before creating or
-  linking the WarmRelay account. Demo mode is automatically disabled whenever
-  `GOOGLE_CLIENT_ID` is set.
-
-API summary:
-- `POST /api/auth/register` → `{name, email, password, role, city?, phone?, address?}`
-- `POST /api/auth/login` → `{email, password}` (returns 401 with a clear message on wrong password)
-- `GET  /api/auth/providers` → `{"google": {"enabled": bool, "client_id": "...", "demo": bool}}`
-- `POST /api/auth/google` → `{credential, nonce?, phone?, address?, city?}` (real ID token) or
-  `{demo: true, email, name?, role?, city?}` (local demo only)
-- `GET  /api/auth/me` → current user for session restore (Bearer token)
-- `PUT|PATCH /api/auth/profile` → update name and optional profile fields (Bearer token)
-- `POST /api/auth/logout` → revoke local session token
-
-## Deploy to AWS (production)
-
-The SAM template (`infrastructure/template.yaml`) provisions one stack:
-
-- **CloudFront + S3**: private bucket for the static frontend, served over HTTPS.
-  CloudFront also proxies `/api/*` to API Gateway, so the app stays single-origin.
-- **API Gateway (REST, stage `prod`) -> Lambda**: one Python 3.12 function runs
-  the Flask app through `serverless-wsgi` (`backend/handler.py`).
-- **DynamoDB**: on-demand tables for users, donations, requests, allocations,
-  deliveries (plus a notifications table reserved for future use).
-- **Cognito**: user pool + app client for email/password sign-in and ID tokens.
-- **S3 images bucket**, **SNS topic**, and CloudWatch logs via the Lambda role.
+## Deploy to AWS (SAM)
 
 ### Prerequisites
+- AWS CLI configured
+- AWS SAM CLI
+- Python 3.12
 
-- AWS account with credentials configured (`aws configure`)
-- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-- Python 3.12 (SAM builds `backend/requirements.txt` into the Lambda package)
-
-### Deploy
-
-Run from the `warmrelay/` repository root:
+### Build and deploy
 
 ```bash
-# 1. Build the Lambda package (installs backend/requirements.txt into .aws-sam/build)
 sam build --template-file infrastructure/template.yaml
-
-# 2. Deploy the stack (interactive first time)
 sam deploy --guided
 ```
 
-Do **not** pass `--template-file` to `sam deploy`: it would package the raw
-`backend/` folder instead of the built artifact (missing Flask/serverless-wsgi
-dependencies). Without it, `sam deploy` automatically uses the built template
-at `.aws-sam/build/template.yaml`. The first deploy writes `samconfig.toml`
-(git-ignored, because guided deploy can save parameter values such as
-`AppSecretKey`); subsequent deploys only need `sam build ...` followed by
-`sam deploy`.
+Suggested settings:
+- Stack name: `warmrelay`
+- Region: `ap-south-1` (or your choice)
 
-Suggested first-deploy answers: stack name `warmrelay`, region `ap-south-1`.
-Parameters:
+Main parameters:
 
 | Parameter | Purpose |
-|-----------|---------|
-| `TablePrefix` | Prefix for DynamoDB tables / resource names (default `warmrelay-prod`). |
-| `AppSecretKey` | Long random value for Flask (`python -c "import secrets; print(secrets.token_hex(32))"`). NoEcho; never commit it. |
-| `GoogleClientId` | Optional Google OAuth 2.0 Web Client ID. Leave empty to disable Google sign-in (email/password still works). |
-| `AllowedOrigins` | Leave empty for the bundled same-origin CloudFront site. Only fill in if you host the frontend on another domain. |
+|---|---|
+| `TablePrefix` | Prefix for DynamoDB tables/resources |
+| `AppSecretKey` | Random Flask secret (`python -c "import secrets; print(secrets.token_hex(32))"`) |
+| `GoogleClientId` | Google OAuth Web Client ID (optional) |
+| `AllowedOrigins` | CORS allowed origins (`*` for quick start; tighten later) |
 
-After the stack is created, upload the frontend and invalidate the CDN cache
-(use the stack outputs for the bucket and distribution IDs):
+After deploy:
+1. Copy `ApiBaseUrl` from stack outputs into `frontend/config.js`.
+2. Upload frontend to the S3 website bucket (or deploy `frontend/` to Amplify for HTTPS).
+3. If using Google sign-in, add the live frontend URL in Google Cloud Console.
 
-```bash
-aws s3 sync frontend/ s3://<FrontendBucketName>/ --delete
-aws cloudfront create-invalidation --distribution-id <CloudFrontDistributionId> --paths "/*"
-```
+## API overview
 
-Open `FrontendUrl` from the stack outputs (HTTPS). Check `ApiHealthCheck`.
+### Auth
+- `POST /api/auth/register`
+- `POST /api/auth/confirm-signup`
+- `POST /api/auth/resend-confirmation`
+- `POST /api/auth/login`
+- `POST /api/auth/forgot-password`
+- `POST /api/auth/reset-password`
+- `POST /api/auth/google`
+- `GET /api/auth/me`
+- `PUT/PATCH /api/auth/profile`
+- `POST /api/auth/logout`
 
-### Enable Google sign-in in production (optional)
+### Core app
+- `GET/POST /api/donations`
+- `GET/POST /api/requests`
+- `POST /api/allocations/recommend`
+- `POST /api/allocations/allocate`
+- `POST /api/deliveries/claim`
+- `POST /api/deliveries/pickup`
+- `POST /api/deliveries/deliver`
+- `GET /api/deliveries/verify/<code>`
+- `GET /api/health`
 
-1. Deploy once and copy the `GoogleOAuthRedirectUri` output
-   (`https://<distribution-domain>/`).
-2. In Google Cloud Console create an OAuth 2.0 **Web application** client and add
-   that URL to **Authorised redirect URIs**.
-3. Update the stack with the client ID (no `--template-file`, so the built
-   artifact from `sam build` is used):
-   `sam deploy --parameter-overrides GoogleClientId=<your-id>.apps.googleusercontent.com`
-   Include any other overrides you used on the first deploy (for example
-   `AppSecretKey=...`), because `--parameter-overrides` replaces the saved
-   values, or rerun `sam build --template-file infrastructure/template.yaml`
-   followed by `sam deploy --guided`.
-4. Invalidate CloudFront again if you changed any frontend files.
-
-Production notes:
-- Passwords live only in Cognito; the backend stores Cognito `sub` IDs, never passwords or hashes.
-- Sessions are Cognito **ID tokens** verified against the pool JWKS; local signed tokens are disabled (`USE_COGNITO=true`). Cognito ID tokens expire after 1 hour by default, and the frontend does not refresh them yet, so production users sign in again after the token expires.
-- `FLASK_DEBUG=false`, local JSON storage off, weak/blank `SECRET_KEY` is replaced with an ephemeral random key, and only `backend/` (no `.env`, `local_data/` or tests) is packaged for Lambda.
-- Frontend assets are versioned with `?v=N` in `index.html`; bump it when changing CSS/JS and run the CloudFront invalidation above.
-- Before a large public launch, add API rate limiting / AWS WAF, enable Cognito threat protection, and consider automated backups. Donation image upload UI is not part of the current build (the S3 bucket and client are provisioned).
-
-## Key features (walkthrough)
-
-1. **Register** as a donor, NGO or volunteer — or use **Continue with Google**
-   (the Google flow asks which role the user is joining as).
-2. **Donate**: Add blankets/jackets/food (or any custom item via **Other**)
-   with quantity and location (type an address or use **Use my current
-   location**). Every donation records the donor's name.
-3. **Request**: An NGO submits an urgent request (e.g. 50 blankets, critical).
-   The NGO who sent a request can delete it or mark it completed from the
-   request list.
-4. **Match**: Open the donation → "Find matches" to see the intelligent allocation
-   engine rank requests by urgency, distance and fair distribution.
-5. **Allocate**: Allocate part/all of the donation to a request — the donation
-   is atomically marked reserved (no double-claiming).
-6. **Deliver**: A volunteer claims the delivery, picks it up, and confirms
-   delivery with a unique code.
-7. **Dashboard**: View blankets delivered, requests fulfilled, pending
-   deliveries and urgent unmet needs.
-8. **Verify**: Anyone can check a delivery code at `/deliveries/verify/<code>`.
-
-## AWS services demonstrated
-
-- **API Gateway**: REST API (stage `prod`) entry point for all `/api/*` frontend calls.
-- **Lambda**: One Python 3.12 function (serverless-wsgi -> Flask) serves every backend route.
-- **DynamoDB**: Persistent storage for users, donations, requests, allocations and deliveries. Conditional writes prevent duplicate claims. A notifications table is provisioned for future use.
-- **Cognito**: User registration, login and JWT ID tokens (production).
-- **S3**: Private bucket for donation images (client provisioned; upload UI not enabled yet).
-- **SNS**: Delivery-assigned and delivery-confirmed notifications.
-- **CloudFront**: HTTPS hosting for the frontend and same-origin `/api/*` proxy.
-- **CloudWatch**: Lambda logs and error monitoring.
-
-## Testing
+## Tests
 
 ```bash
 pytest tests -q
 ```
 
-Tests run fully offline against temporary local storage. They cover signup
-validation, password hashing, login, signed sessions and logout, optional
-profile add/change/clear, Google flows without invented fields, request
-ownership, donor names, matching scores, malformed JSON/number handling,
-DynamoDB number conversion, read-only AWS-mode startup safety and local
-reservation arithmetic.
+Tests run locally with temporary storage (no AWS required).  
+`test_e2e.py` can run an end-to-end API walkthrough against a running local server.
 
-With the local server running on `http://127.0.0.1:5000`, `python test_e2e.py`
-walks through register → donate → request → recommend → allocate → claim →
-pickup → deliver → verify → dashboard. Point it at another server with
-`WARMRELAY_BASE_URL`. It creates records, so run it against a throwaway
-`LOCAL_DATA_DIR` (for example `LOCAL_DATA_DIR=/tmp/warmrelay-e2e python backend/run.py`)
-rather than your real `local_data/` folder.
+## Notes
 
-## Project notes
-
-- Submission deliverables: public GitHub repo, ≤3 minute YouTube demo,
-  written project write-up.
-- No real NGO partnerships or actual deliveries are claimed. The app starts with
-  empty data and no seeded or fictional records — every donation, request and
-  delivery shown is created live through the app.
-- AI coding tools were used to accelerate development and are disclosed in the
-  submission write-up.
+- `.env`, `samconfig.toml`, `local_data/`, `.aws-sam/`, and virtualenv folders are ignored and should not be committed.
+- If AWS keys were ever exposed, rotate/delete them in IAM.
+- Donation image upload UI is not fully wired yet, but the S3/image infrastructure is in place.
 
 ## License
 
-MIT — build something warm.
+MIT
