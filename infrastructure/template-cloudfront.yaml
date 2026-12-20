@@ -1,0 +1,460 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  WarmRelay - winter donation and delivery coordination platform.
+  Single-origin serverless stack: CloudFront (S3 static frontend + /api/*
+  proxy) -> API Gateway -> Lambda (Flask via serverless-wsgi) -> DynamoDB,
+  Cognito, S3 and SNS.
+
+Parameters:
+  TablePrefix:
+    Type: String
+    Default: warmrelay-prod
+    AllowedPattern: '^[a-z0-9][a-z0-9-]{1,20}$'
+    Description: Prefix for DynamoDB table names and other resource names.
+
+  GoogleClientId:
+    Type: String
+    Default: ''
+    Description: >
+      Google OAuth 2.0 Web Client ID for "Continue with Google".
+      Authorise https://<CloudFrontDomainName>/ as a redirect URI in Google
+      Cloud Console (see the GoogleOAuthRedirectUri output). Leave empty to
+      disable Google sign-in (email + password still works).
+
+  AppSecretKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: >
+      Long random secret for Flask (recommended). Suggested value:
+      python -c "import secrets; print(secrets.token_hex(32))".
+      Production sessions use Cognito ID tokens, so a blank value only makes
+      Flask generate an ephemeral per-instance key.
+
+  AllowedOrigins:
+    Type: String
+    Default: ''
+    Description: >
+      Optional comma-separated browser origins allowed to call the API
+      cross-origin. Leave empty (recommended) for the bundled CloudFront site,
+      which calls /api/* same-origin and needs no CORS headers. Only set this
+      if you host the frontend on a different domain.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 512
+
+Resources:
+  # ------------------------------------------------------------------
+  # DynamoDB tables (on-demand, retained if the stack is deleted)
+  # ------------------------------------------------------------------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-users'
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  DonationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-donations'
+      AttributeDefinitions:
+        - AttributeName: donation_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: donation_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-requests'
+      AttributeDefinitions:
+        - AttributeName: request_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: request_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  AllocationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-allocations'
+      AttributeDefinitions:
+        - AttributeName: allocation_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: allocation_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  DeliveriesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-deliveries'
+      AttributeDefinitions:
+        - AttributeName: delivery_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: delivery_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  NotificationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${TablePrefix}-notifications'
+      AttributeDefinitions:
+        - AttributeName: notification_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: notification_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+
+  # ------------------------------------------------------------------
+  # S3 bucket for donation images (private)
+  # ------------------------------------------------------------------
+  DonationImagesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'warmrelay-images-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  # ------------------------------------------------------------------
+  # SNS topic for notifications
+  # ------------------------------------------------------------------
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${TablePrefix}-notifications'
+
+  # ------------------------------------------------------------------
+  # Amazon Cognito (production authentication)
+  # ------------------------------------------------------------------
+  WarmRelayUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${TablePrefix}-user-pool'
+      # Email is the sign-in username.
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Schema:
+        # CloudFormation creates the custom attribute `custom:role`.
+        - Name: role
+          AttributeDataType: String
+          Mutable: true
+          Required: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+          RequireUppercase: false
+          TemporaryPasswordValidityDays: 7
+
+  WarmRelayUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: warmrelay-web-client
+      UserPoolId: !Ref WarmRelayUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  # ------------------------------------------------------------------
+  # IAM role for the Lambda function (least privilege)
+  # ------------------------------------------------------------------
+  LambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Scan
+                  - dynamodb:Query
+                  - dynamodb:TransactWriteItems
+                Resource:
+                  - !GetAtt UsersTable.Arn
+                  - !GetAtt DonationsTable.Arn
+                  - !GetAtt RequestsTable.Arn
+                  - !GetAtt AllocationsTable.Arn
+                  - !GetAtt DeliveriesTable.Arn
+                  - !GetAtt NotificationsTable.Arn
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub '${DonationImagesBucket.Arn}/*'
+        - PolicyName: SNSAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref NotificationTopic
+        - PolicyName: CognitoAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:SignUp
+                  - cognito-idp:AdminConfirmSignUp
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminCreateUser
+                  - cognito-idp:AdminUpdateUserAttributes
+                  - cognito-idp:AdminSetUserPassword
+                  - cognito-idp:InitiateAuth
+                Resource: !GetAtt WarmRelayUserPool.Arn
+
+  # ------------------------------------------------------------------
+  # Flask API on Lambda (one function serves every /api/* route)
+  # ------------------------------------------------------------------
+  WarmRelayFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: warmrelay-api
+      Description: WarmRelay Flask API (API Gateway proxy -> serverless-wsgi)
+      CodeUri: ../backend
+      Handler: handler.handler
+      Runtime: python3.12
+      MemorySize: 512
+      Timeout: 30
+      Role: !GetAtt LambdaRole.Arn
+      Environment:
+        Variables:
+          SECRET_KEY: !Ref AppSecretKey
+          FLASK_DEBUG: 'false'
+          DYNAMODB_TABLE_PREFIX: !Ref TablePrefix
+          # AWS_REGION is provided by the Lambda runtime automatically.
+          USE_LOCAL_STORAGE: 'false'
+          USE_COGNITO: 'true'
+          COGNITO_USER_POOL_ID: !Ref WarmRelayUserPool
+          COGNITO_CLIENT_ID: !Ref WarmRelayUserPoolClient
+          COGNITO_REGION: !Ref AWS::Region
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          GOOGLE_DEMO_MODE: 'false'
+          USE_S3: 'true'
+          S3_BUCKET: !Ref DonationImagesBucket
+          S3_REGION: !Ref AWS::Region
+          USE_SNS: 'true'
+          SNS_TOPIC_ARN: !Ref NotificationTopic
+          CORS_ORIGINS: !Ref AllowedOrigins
+          MAX_CONTENT_LENGTH_MB: '2'
+      Events:
+        ApiProxy:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WarmRelayApi
+            Path: /{proxy+}
+            Method: ANY
+        ApiRoot:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WarmRelayApi
+            Path: /
+            Method: ANY
+
+  # ------------------------------------------------------------------
+  # API Gateway (regional REST API, stage "prod")
+  # ------------------------------------------------------------------
+  WarmRelayApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: warmrelay-api
+      StageName: prod
+      EndpointConfiguration:
+        Type: REGIONAL
+
+  # ------------------------------------------------------------------
+  # Frontend hosting: private S3 bucket behind CloudFront (HTTPS).
+  # CloudFront serves the static site and proxies /api/* to API Gateway,
+  # so the app keeps a single origin (no CORS, no API base URL config).
+  # ------------------------------------------------------------------
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${TablePrefix}-frontend-oac'
+        Description: CloudFront access to the WarmRelay frontend bucket
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: WarmRelay frontend + API (single origin)
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        IPV6Enabled: true
+        Origins:
+          - Id: FrontendS3
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+          - Id: WarmRelayApiOrigin
+            DomainName: !Sub '${WarmRelayApi}.execute-api.${AWS::Region}.amazonaws.com'
+            OriginPath: /prod
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendS3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          # AWS managed "CachingOptimized" policy
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          Compress: true
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: WarmRelayApiOrigin
+            ViewerProtocolPolicy: https-only
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - POST
+              - PATCH
+              - DELETE
+            CachedMethods:
+              - GET
+              - HEAD
+            # AWS managed "CachingDisabled" + "AllViewerExceptHostHeader" policies
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipalReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}'
+
+Outputs:
+  FrontendUrl:
+    Description: >
+      Public HTTPS URL of the WarmRelay app. Open this after syncing the
+      frontend files to FrontendBucketName.
+
+    Value: !Sub 'https://${FrontendDistribution.DomainName}'
+  GoogleOAuthRedirectUri:
+    Description: Add this authorised redirect URI to your Google OAuth Web Client.
+    Value: !Sub 'https://${FrontendDistribution.DomainName}/'
+  FrontendBucketName:
+    Description: >
+      Upload the frontend to this bucket:
+      aws s3 sync frontend/ s3://<FrontendBucketName>/ --delete
+    Value: !Ref FrontendBucket
+  CloudFrontDistributionId:
+    Description: Distribution ID (create an invalidation after uploading new frontend files).
+    Value: !Ref FrontendDistribution
+  ApiEndpoint:
+    Description: Direct API Gateway endpoint (CloudFront proxies /api/* to it).
+    Value: !Sub 'https://${WarmRelayApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
+  ApiHealthCheck:
+    Description: Public health check through CloudFront.
+    Value: !Sub 'https://${FrontendDistribution.DomainName}/api/health'
+  UserPoolId:
+    Description: Cognito User Pool ID.
+    Value: !Ref WarmRelayUserPool
+  UserPoolClientId:
+    Description: Cognito User Pool Client ID.
+    Value: !Ref WarmRelayUserPoolClient
+  ImagesBucketName:
+    Description: S3 bucket for donation images.
+    Value: !Ref DonationImagesBucket
+  NotificationTopicArn:
+    Description: SNS topic for notifications.
+    Value: !Ref NotificationTopic

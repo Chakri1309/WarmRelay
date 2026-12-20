@@ -1,0 +1,8 @@
+{
+  "name": "warmrelay",
+  "deploy": {
+    "install": "echo skip",
+    "build": "echo skip",
+    "output_directory": "."
+  }
+}

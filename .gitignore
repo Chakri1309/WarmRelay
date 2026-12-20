@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+env/
+.venv
+env/bin/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Flask
+instance/
+.webassets-cache
+
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+.venv/
+
+# Logs / temp
+*.log
+tmp_*.py
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+build/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local dev storage
+local_data/
+*.db
+
+# Node (not used by the app)
+node_modules/
+
+# Pytest cache
+.pytest_cache/
+

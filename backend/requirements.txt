@@ -1,0 +1,10 @@
+# Runtime dependencies bundled into the AWS Lambda deployment package.
+# (Local development + tests use the root requirements.txt instead.)
+# boto3 / botocore are provided by the AWS Lambda Python 3.12 runtime.
+Flask==3.0.0
+Werkzeug==3.0.1
+itsdangerous>=2.1.2
+python-dotenv==1.0.0
+python-jose[cryptography]==3.3.0
+requests==2.31.0
+serverless-wsgi==3.1.0

@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WarmRelay — Together, We Can Make a Difference!</title>
+<meta name="description" content="WarmRelay coordinates winter essentials from donors to NGOs and shelters across Hyderabad — with smart matching, volunteer delivery and verified handoffs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Prompt:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=24">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<style>
+  #map { height: 380px; width: 100%; }
+</style>
+</head>
+<body>
+
+<!-- ============================ NAVBAR ============================ -->
+<nav class="navbar" id="siteNav">
+  <div class="nav-inner">
+    <a class="nav-brand" href="#" onclick="app.showPage('home'); return false;" aria-label="WarmRelay home">
+      <svg class="brand-mark" viewBox="0 0 72 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M36 44V24" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+        <path d="M36 27C27.5 27 20 22.2 17.5 13.5C26.8 13.5 34 18.3 36 27Z" fill="currentColor"/>
+        <path d="M36 27C44.5 27 52 22.2 54.5 13.5C45.2 13.5 38 18.3 36 27Z" fill="currentColor"/>
+        <path d="M36 19C31.2 14.2 31.6 7.6 36 3C40.4 7.6 40.8 14.2 36 19Z" fill="currentColor"/>
+        <path d="M6 43C12.5 36 22 34.5 30 38.5C32.5 39.8 34.5 41.5 36 43.8C37.5 41.5 39.5 39.8 42 38.5C50 34.5 59.5 36 66 43" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/>
+      </svg>
+      <span class="nav-logo-text"><span>Warm</span><b>Relay</b></span>
+    </a>
+
+    <button type="button" class="nav-toggle" id="navToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="navMenu">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+
+    <div class="nav-menu" id="navMenu">
+      <div class="nav-links" id="navLinks">
+        <a href="#" onclick="app.showPage('home')">Home</a>
+        <a href="#" onclick="app.showPage('donate')">Donate</a>
+        <a href="#" onclick="app.showPage('requests')">Requests</a>
+        <a href="#" onclick="app.showPage('deliveries')">Deliveries</a>
+        <a href="#" onclick="app.showPage('dashboard')">Dashboard</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropbtn" aria-haspopup="true" aria-expanded="false">
+            More
+            <svg class="chev" viewBox="0 0 12 8" fill="none" aria-hidden="true"><path d="M1.5 1.75L6 6.25L10.5 1.75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="#" id="navProfileLink" class="hidden" role="menuitem" onclick="app.showPage('profile')">My Profile</a>
+            <a href="#" role="menuitem" onclick="app.showPage('newRequest')">Request Supplies</a>
+            <a href="#" role="menuitem" onclick="app.showPage('deliveries')">Verify a Delivery</a>
+            <a href="#" role="menuitem" onclick="app.showPage('profile')">Account &amp; Role</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <div class="nav-actions" id="navActions">
+          <button type="button" class="nav-signin" onclick="app.showPage('login')">Sign in</button>
+        </div>
+        <a class="btn-nav-donate" href="#" onclick="app.showPage('donate'); return false;">
+          Donate Now
+          <svg class="arrow-ic" viewBox="0 0 18 15" aria-hidden="true"><path d="M0.75 7.726C0.75 7.173 1.198 6.726 1.75 6.726H16.75C17.302 6.726 17.75 7.173 17.75 7.726C17.75 8.278 17.302 8.726 16.75 8.726H1.75C1.198 8.726 0.75 8.278 0.75 7.726Z" fill="currentColor"/><path d="M9.992 14.456C9.602 14.065 9.603 13.431 9.995 13.042L15.333 7.725L9.995 2.41C9.603 2.02 9.602 1.387 9.992 0.996C10.381 0.604 11.014 0.603 11.406 0.993L17.456 7.017C17.644 7.204 17.75 7.459 17.75 7.725C17.75 7.991 17.644 8.246 17.456 8.434L11.406 14.459C11.014 14.849 10.381 14.847 9.992 14.456Z" fill="currentColor"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============================ HOME PAGE ============================ -->
+<section class="page" id="homePage">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-inner">
+      <h1 class="hero-title">Together, We Can<br>Make a Difference!</h1>
+    </div>
+
+    <div class="hero-collage">
+      <div class="hero-photo photo-left">
+        <img src="images/hero-left.png" alt="Two children sharing a book at a winter relief camp" width="533" height="1024" decoding="async">
+      </div>
+      <div class="hero-photo photo-center">
+        <img src="images/hero-center.png" alt="A smiling schoolgirl raising her hand in class" width="862" height="1024" fetchpriority="high" decoding="async">
+      </div>
+      <div class="hero-photo photo-right">
+        <img src="images/hero-right.png" alt="A smiling volunteer in a green shirt holding a donation box" width="533" height="1024" decoding="async">
+      </div>
+    </div>
+
+    <div class="hero-curve" aria-hidden="true">
+      <svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg>
+    </div>
+  </div>
+
+  <!-- Mission -->
+  <div class="cream-intro">
+    <p class="mission-text">We believe in a world where everyone has the opportunity to thrive. Join us in our mission to bring winter essentials from donors to shelters, protect the most vulnerable from the cold, and empower volunteers across Hyderabad.</p>
+    <div class="mission-actions">
+      <a class="btn btn-green" href="#" onclick="app.showPage('donate'); return false;">
+        Donate Now
+        <svg class="arrow-ic" viewBox="0 0 18 15" aria-hidden="true"><path d="M0.75 7.726C0.75 7.173 1.198 6.726 1.75 6.726H16.75C17.302 6.726 17.75 7.173 17.75 7.726C17.75 8.278 17.302 8.726 16.75 8.726H1.75C1.198 8.726 0.75 8.278 0.75 7.726Z" fill="currentColor"/><path d="M9.992 14.456C9.602 14.065 9.603 13.431 9.995 13.042L15.333 7.725L9.995 2.41C9.603 2.02 9.602 1.387 9.992 0.996C10.381 0.604 11.014 0.603 11.406 0.993L17.456 7.017C17.644 7.204 17.75 7.459 17.75 7.725C17.75 7.991 17.644 8.246 17.456 8.434L11.406 14.459C11.014 14.849 10.381 14.847 9.992 14.456Z" fill="currentColor"/></svg>
+      </a>
+      <a class="btn btn-outline" href="#" onclick="app.showPage('requests'); return false;">
+        View Requests
+        <svg class="arrow-ic" viewBox="0 0 18 15" aria-hidden="true"><path d="M0.75 7.726C0.75 7.173 1.198 6.726 1.75 6.726H16.75C17.302 6.726 17.75 7.173 17.75 7.726C17.75 8.278 17.302 8.726 16.75 8.726H1.75C1.198 8.726 0.75 8.278 0.75 7.726Z" fill="currentColor"/><path d="M9.992 14.456C9.602 14.065 9.603 13.431 9.995 13.042L15.333 7.725L9.995 2.41C9.603 2.02 9.602 1.387 9.992 0.996C10.381 0.604 11.014 0.603 11.406 0.993L17.456 7.017C17.644 7.204 17.75 7.459 17.75 7.725C17.75 7.991 17.644 8.246 17.456 8.434L11.406 14.459C11.014 14.849 10.381 14.847 9.992 14.456Z" fill="currentColor"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <!-- Live impact counters -->
+  <div class="impact-strip">
+    <div class="impact-inner">
+      <div class="impact-item"><span class="impact-num" id="statDonated">-</span><span class="impact-label">Donations listed</span></div>
+      <div class="impact-item"><span class="impact-num" id="statDelivered">-</span><span class="impact-label">Items delivered</span></div>
+      <div class="impact-item"><span class="impact-num" id="statRequests">-</span><span class="impact-label">Requests fulfilled</span></div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="section-light" id="how">
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">How WarmRelay works</span>
+        <h2>Making a Difference,<br>One Step at a Time</h2>
+        <p>WarmRelay coordinates donors, NGOs and volunteers so every blanket, jacket and meal reaches the right shelter — and every handoff is verified.</p>
+      </div>
+      <div class="steps">
+        <div class="step"><span class="num">1</span><h3>Shelter requests</h3><p>NGOs and shelters post blankets, jackets, food and winter essentials with an urgency level.</p></div>
+        <div class="step"><span class="num">2</span><h3>Smart matching</h3><p>Our engine ranks open requests by item, quantity, urgency and distance.</p></div>
+        <div class="step"><span class="num">3</span><h3>Volunteer delivery</h3><p>Volunteers claim a delivery — duplicate claims are prevented automatically.</p></div>
+        <div class="step"><span class="num">4</span><h3>Verified delivery</h3><p>A unique delivery code confirms the supplies reached the shelter.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Map + recent donations -->
+  <div class="home-warm">
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">Live near you</span>
+        <h2>Donations near Hyderabad</h2>
+        <p>See what has been listed by donors. Markers show the exact location when the donor shared it, otherwise an approximate area by city.</p>
+      </div>
+      <div class="map-wrap">
+        <div id="map"></div>
+      </div>
+      <p class="note map-note">Leaflet + OpenStreetMap. Location is optional and only shown when a donor shares it.</p>
+
+      <div class="section-head section-head-tight">
+        <span class="eyebrow">Latest</span>
+        <h2>Recent donations</h2>
+        <p>Available items listed by donors. Sign in to see details, find matching requests and allocate.</p>
+      </div>
+      <div id="donationsList" class="card-list"></div>
+    </div>
+  </div>
+
+  <!-- CTA band -->
+  <div class="cta-band">
+    <div class="cta-card">
+      <h2>Your Contribution Can Change Lives</h2>
+      <p>One spare blanket, one warm meal, one delivery — small acts of warmth add up to a safer winter for families across Hyderabad.</p>
+      <div class="cta-actions">
+        <a class="btn btn-white" href="#" onclick="app.showPage('donate'); return false;">
+          Donate Now
+          <svg class="arrow-ic" viewBox="0 0 18 15" aria-hidden="true"><path d="M0.75 7.726C0.75 7.173 1.198 6.726 1.75 6.726H16.75C17.302 6.726 17.75 7.173 17.75 7.726C17.75 8.278 17.302 8.726 16.75 8.726H1.75C1.198 8.726 0.75 8.278 0.75 7.726Z" fill="currentColor"/><path d="M9.992 14.456C9.602 14.065 9.603 13.431 9.995 13.042L15.333 7.725L9.995 2.41C9.603 2.02 9.602 1.387 9.992 0.996C10.381 0.604 11.014 0.603 11.406 0.993L17.456 7.017C17.644 7.204 17.75 7.459 17.75 7.725C17.75 7.991 17.644 8.246 17.456 8.434L11.406 14.459C11.014 14.849 10.381 14.847 9.992 14.456Z" fill="currentColor"/></svg>
+        </a>
+        <a class="btn btn-outline-white" href="#" onclick="app.showPage('deliveries'); return false;">
+          Verify Deliveries
+          <svg class="arrow-ic" viewBox="0 0 18 15" aria-hidden="true"><path d="M0.75 7.726C0.75 7.173 1.198 6.726 1.75 6.726H16.75C17.302 6.726 17.75 7.173 17.75 7.726C17.75 8.278 17.302 8.726 16.75 8.726H1.75C1.198 8.726 0.75 8.278 0.75 7.726Z" fill="currentColor"/><path d="M9.992 14.456C9.602 14.065 9.603 13.431 9.995 13.042L15.333 7.725L9.995 2.41C9.603 2.02 9.602 1.387 9.992 0.996C10.381 0.604 11.014 0.603 11.406 0.993L17.456 7.017C17.644 7.204 17.75 7.459 17.75 7.725C17.75 7.991 17.644 8.246 17.456 8.434L11.406 14.459C11.014 14.849 10.381 14.847 9.992 14.456Z" fill="currentColor"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DONATE PAGE ============================ -->
+<section class="page hidden" id="donatePage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">Donate</span>
+      <h1>Donate Winter Essentials</h1>
+      <p class="page-hero-sub">List blankets, jackets, warm food or other essentials. Your name is recorded with every donation so shelters know who to thank.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <p class="lede">Donors can register items here. NGOs and volunteers can find matches and allocate from the home page.</p>
+      <form id="donateForm" class="card form-card">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Item</label>
+            <select name="item" required>
+              <option value="">Select item</option>
+              <option value="Blanket">Blanket</option>
+              <option value="Jacket">Jacket</option>
+              <option value="Sweater">Sweater</option>
+              <option value="Woollen Cap">Woollen Cap</option>
+              <option value="Socks">Socks</option>
+              <option value="Food">Food</option>
+              <option value="other">Other</option>
+            </select>
+            <input type="text" name="otherItem" id="donateOtherItem" placeholder="Enter custom item (shown when Other selected)" style="display:none;margin-top:.5rem;">
+          </div>
+          <div class="form-group">
+            <label>Quantity</label>
+            <input type="number" name="quantity" min="1" value="10" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" name="city" placeholder="e.g. Hyderabad" required>
+          </div>
+          <div class="form-group">
+            <label>Pincode <span class="optional">(optional)</span></label>
+            <input type="text" name="pincode" placeholder="6 digits" maxlength="6" inputmode="numeric">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Address / landmark</label>
+          <input type="text" name="address" placeholder="e.g. Near Charminar, Hyderabad" required>
+        </div>
+        <div class="toolbar">
+          <button type="button" id="useLocationBtn" class="btn btn-outline">📍 Use my current location</button>
+          <span id="locationStatus" class="note"></span>
+        </div>
+        <button type="submit" class="btn btn-green btn-block">Register Donation</button>
+      </form>
+      <div id="donateResult" class="result form-card"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ REQUESTS PAGE ============================ -->
+<section class="page hidden" id="requestsPage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">Requests</span>
+      <h1>Supply Requests</h1>
+      <p class="page-hero-sub">Open winter needs posted by NGOs and shelters. Request owners can mark their request completed or delete it.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <div class="toolbar" style="justify-content:center;">
+        <button class="btn btn-green" onclick="app.showPage('newRequest')">+ Request Supplies</button>
+      </div>
+      <div id="requestsList" class="card-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ NEW REQUEST PAGE ============================ -->
+<section class="page hidden" id="newRequestPage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">NGO / Shelter</span>
+      <h1>Request Winter Supplies</h1>
+      <p class="page-hero-sub">Post what your shelter needs. Only NGO / Shelter accounts can submit requests.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <form id="requestForm" class="card form-card">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Item</label>
+            <select name="item" required>
+              <option value="">Select item</option>
+              <option value="Blanket">Blanket</option>
+              <option value="Jacket">Jacket</option>
+              <option value="Sweater">Sweater</option>
+              <option value="Woollen Cap">Woollen Cap</option>
+              <option value="Socks">Socks</option>
+              <option value="Food">Food</option>
+              <option value="other">Other</option>
+            </select>
+            <input type="text" name="otherItem" id="requestOtherItem" placeholder="Enter custom item (shown when Other selected)" style="display:none;margin-top:.5rem;">
+          </div>
+          <div class="form-group">
+            <label>Quantity</label>
+            <input type="number" name="quantity" min="1" value="20" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Urgency</label>
+            <select name="urgency">
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" name="city" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Pincode <span class="optional">(optional)</span></label>
+          <input type="text" name="pincode" placeholder="6 digits (optional)" maxlength="6" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>Address / shelter name</label>
+          <input type="text" name="address" placeholder="e.g. Shelter Home, Hyderabad" required>
+        </div>
+        <input type="hidden" name="lat" id="reqLat" value="0">
+        <input type="hidden" name="lng" id="reqLng" value="0">
+        <div id="reqLocationStatus" class="note"></div>
+        <button type="button" id="reqUseLocationBtn" class="btn btn-outline btn-block" style="margin-bottom:.85rem;">📍 Use my current location</button>
+        <button type="submit" class="btn btn-green btn-block">Submit Request</button>
+      </form>
+      <div id="requestResult" class="result form-card"></div>
+      <div class="back-row">
+        <a href="#" onclick="app.showPage('requests'); return false;">← Back to requests</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DELIVERIES PAGE ============================ -->
+<section class="page hidden" id="deliveriesPage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">Deliveries</span>
+      <h1>Deliveries &amp; Verification</h1>
+      <p class="page-hero-sub">Volunteers can claim a delivery, pick it up, and confirm it with the shelter's delivery code.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <div id="deliveriesList" class="card-list"></div>
+      <div class="toolbar" style="margin-top:1.1rem">
+        <button class="btn btn-outline" onclick="app.refreshPage()">↻ Refresh</button>
+      </div>
+
+      <div class="card verify-card">
+        <h3>Verify a delivery code</h3>
+        <p class="note">Shelters / NGOs share this code with the volunteer. Anyone can verify a delivery code here.</p>
+        <div class="form-row">
+          <div class="form-group" style="flex:1;">
+            <label for="verifyCodeInput">Delivery code</label>
+            <input type="text" id="verifyCodeInput" placeholder="e.g. WR51AA58C1" autocomplete="off">
+          </div>
+          <div class="form-group" style="align-self:flex-end;">
+            <button type="button" class="btn btn-green" id="verifyCodeBtn" onclick="app.verifyDeliveryCode()">Verify</button>
+          </div>
+        </div>
+        <div id="verifyResult" class="result"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DASHBOARD PAGE ============================ -->
+<section class="page hidden" id="dashboardPage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">Impact</span>
+      <h1>Impact Dashboard</h1>
+      <p class="page-hero-sub">Live totals from the real donations, requests and deliveries recorded in WarmRelay.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-value" id="dTotalDonated">-</div><div class="stat-label">Total Donated</div></div>
+        <div class="stat-card"><div class="stat-value" id="dTotalDelivered">-</div><div class="stat-label">Delivered</div></div>
+        <div class="stat-card"><div class="stat-value" id="dRequests">-</div><div class="stat-label">Requests</div></div>
+        <div class="stat-card"><div class="stat-value" id="dFulfilled">-</div><div class="stat-label">Fulfilled</div></div>
+        <div class="stat-card"><div class="stat-value" id="dPending">-</div><div class="stat-label">Pending Deliveries</div></div>
+        <div class="stat-card"><div class="stat-value" id="dUrgent">-</div><div class="stat-label">Urgent Needs</div></div>
+      </div>
+      <div class="section-head section-head-tight" style="margin-top:2.5rem;margin-bottom:1.2rem;">
+        <span class="eyebrow">Shortages</span>
+        <h2>Unmet Needs</h2>
+        <p>Requests that still need donations to be fulfilled.</p>
+      </div>
+      <div id="shortageList" class="card-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PROFILE PAGE ============================ -->
+<section class="page hidden" id="profilePage">
+  <header class="page-hero">
+    <div class="container">
+      <span class="eyebrow">Account</span>
+      <h1>My Profile</h1>
+      <p class="page-hero-sub">Keep your details up to date. Mobile number and address are always optional — share only what you're comfortable with.</p>
+    </div>
+    <div class="page-hero-curve" aria-hidden="true"><svg viewBox="0 0 1920 68" preserveAspectRatio="none"><path d="M0 67.1C250.64 25.7 588.41 0.5 960 0.5C1331.59 0.5 1669.36 25.7 1920 67.1V68H0Z" fill="#FAD8B4"/></svg></div>
+  </header>
+  <div class="page-body">
+    <div class="container">
+      <div class="card profile-card">
+        <div id="profileSummary" class="profile-summary"></div>
+        <div id="profileSignedOut" class="hidden">
+          <p class="note">You are not signed in. <a href="#" onclick="app.showPage('login'); return false;">Sign in</a> to view and edit your profile.</p>
+        </div>
+        <form id="profileForm" class="hidden">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="profileName">Full Name</label>
+              <input type="text" id="profileName" name="name" required>
+            </div>
+            <div class="form-group">
+              <label for="profilePhone">Mobile Number <span class="optional">(optional)</span></label>
+              <input type="tel" id="profilePhone" name="phone" placeholder="e.g. +91 98765 43210" autocomplete="tel">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="profileAddress">Address <span class="optional">(optional)</span></label>
+            <textarea id="profileAddress" name="address" rows="2" placeholder="House / street / area — only if you wish to share"></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="profileCity">City <span class="optional">(optional)</span></label>
+              <input type="text" id="profileCity" name="city" placeholder="e.g. Hyderabad">
+            </div>
+            <div class="form-group">
+              <label for="profilePincode">Pincode <span class="optional">(optional)</span></label>
+              <input type="text" id="profilePincode" name="pincode" inputmode="numeric" maxlength="6" placeholder="6 digits">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="profileOrganization">Organisation <span class="optional">(optional)</span></label>
+            <input type="text" id="profileOrganization" name="organization" placeholder="NGO / shelter / company (if any)">
+          </div>
+          <p class="privacy-note">Mobile number and address are optional — donors can stay anonymous. Share them only if you're comfortable; you can update or clear them anytime.</p>
+          <button type="submit" class="btn btn-green btn-block">Save Profile</button>
+          <div id="profileResult" class="result"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ LOGIN PAGE ============================ -->
+<section class="page hidden" id="loginPage">
+  <div class="auth-page">
+    <div class="container">
+      <div class="auth-card card">
+        <h2>Sign In</h2>
+        <form id="loginForm">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" required>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" required>
+          </div>
+          <button type="submit" class="btn btn-green btn-block">Sign in</button>
+        </form>
+        <div class="auth-switch" style="margin-top:.6rem">
+          <a href="#" onclick="app.toggleResetPanel(); return false;">Forgot password?</a>
+        </div>
+        <div id="resetPanel" class="hidden" style="margin-top:1rem">
+          <div class="result" style="display:block; margin-bottom:1rem;">
+            Enter your email to receive a password reset code. Then enter the code and your new password.
+          </div>
+          <div class="form-group">
+            <label for="resetEmail">Email</label>
+            <input type="email" id="resetEmail" placeholder="you@example.com">
+          </div>
+          <button type="button" class="btn btn-outline btn-block" onclick="app.sendResetCode()">Send reset code</button>
+          <div class="form-group" style="margin-top:.8rem">
+            <label for="resetCode">Reset code</label>
+            <input type="text" id="resetCode" inputmode="numeric" placeholder="Enter code from email">
+          </div>
+          <div class="form-group">
+            <label for="resetNewPassword">New password</label>
+            <input type="password" id="resetNewPassword" minlength="8" placeholder="At least 8 characters">
+          </div>
+          <button type="button" class="btn btn-green btn-block" onclick="app.submitResetPassword()">Reset password</button>
+          <div id="resetResult" class="result"></div>
+        </div>
+        <div class="auth-divider"><span>or</span></div>
+        <button type="button" class="btn btn-google btn-block" onclick="app.continueWithGoogle('login')">
+          <svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <p class="hint">Use your registered email and password, or continue with Google. New here? Pick your role on the Sign up page before continuing with Google.</p>
+        <div class="auth-switch">
+          Don't have an account? <a href="#" onclick="app.showPage('signup'); return false;">Sign up</a>
+        </div>
+        <div class="auth-switch" style="margin-top:.45rem">
+          <a href="#" onclick="app.showPage('home'); return false;">← Back to home</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ SIGNUP PAGE ============================ -->
+<section class="page hidden" id="signupPage">
+  <div class="auth-page">
+    <div class="container">
+      <div class="auth-card card">
+        <h2>Create Account</h2>
+        <form id="signupForm">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="name" required>
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" required>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" minlength="6" placeholder="At least 6 characters" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Role</label>
+              <select name="role">
+                <option value="donor">Donor</option>
+                <option value="ngo">NGO / Shelter</option>
+                <option value="volunteer">Volunteer</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>City <span class="optional">(optional)</span></label>
+              <input type="text" name="city" placeholder="e.g. Hyderabad">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Mobile Number <span class="optional">(optional)</span></label>
+              <input type="tel" name="phone" placeholder="e.g. +91 98765 43210" autocomplete="tel">
+            </div>
+            <div class="form-group">
+              <label>Address <span class="optional">(optional)</span></label>
+              <input type="text" name="address" placeholder="Only if you wish to share">
+            </div>
+          </div>
+          <p class="privacy-note">Mobile number and address are optional — donors don't have to share personal details. You can add or change them anytime in Profile.</p>
+          <button type="submit" class="btn btn-green btn-block">Create account</button>
+        </form>
+        <div id="signupOtpPanel" class="hidden" style="margin-top:1rem">
+          <div class="result" style="display:block; margin-bottom:1rem;">
+            A verification code was sent to <b id="signupOtpEmail"></b>. Enter it below to complete your account.
+          </div>
+          <div class="form-group">
+            <label for="signupOtpCode">Verification code</label>
+            <input type="text" id="signupOtpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter the 6-digit code">
+          </div>
+          <button type="button" class="btn btn-green btn-block" id="confirmSignupBtn" onclick="app.confirmSignupOtp()">Verify email &amp; create account</button>
+          <button type="button" class="btn btn-outline btn-block" style="margin-top:.6rem" onclick="app.resendSignupOtp()">Resend code</button>
+          <p class="hint" id="signupOtpHint">Check your inbox/spam folder for the WarmRelay verification email.</p>
+          <div id="signupOtpResult" class="result"></div>
+        </div>
+        <div class="auth-divider"><span>or</span></div>
+        <button type="button" class="btn btn-google btn-block" onclick="app.continueWithGoogle('signup')">
+          <svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <p class="hint">The role you choose above is saved when you continue with Google. Mobile number and address stay optional.</p>
+        <div class="auth-switch">
+          Already have an account? <a href="#" onclick="app.showPage('login'); return false;">Sign in</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================ GOOGLE MODAL ============================ -->
+<div id="googleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="googleModalTitle" onclick="if (event.target === this) app.closeGoogleModal()">
+  <div class="google-modal">
+    <div class="google-modal-head">
+      <svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <div>
+        <h3 id="googleModalTitle">Choose an account</h3>
+        <p>to continue to <b>WarmRelay</b></p>
+      </div>
+      <button type="button" class="modal-close" onclick="app.closeGoogleModal()" aria-label="Close">×</button>
+    </div>
+    <p class="google-demo-note">Local demo mode — pick a sample Google account to sign in instantly. Add <code>GOOGLE_CLIENT_ID</code> to use real Google accounts.</p>
+    <div class="google-accounts">
+      <button type="button" class="google-account" data-google-email="aarav.sharma@gmail.com" data-google-name="Aarav Sharma" onclick="app.demoGoogleLogin('aarav.sharma@gmail.com', 'Aarav Sharma')">
+        <span class="google-avatar" style="background:#0b6b4a">A</span>
+        <span class="google-account-text"><b>Aarav Sharma</b><small>aarav.sharma@gmail.com</small></span>
+      </button>
+      <button type="button" class="google-account" data-google-email="priya.reddy@gmail.com" data-google-name="Priya Reddy" onclick="app.demoGoogleLogin('priya.reddy@gmail.com', 'Priya Reddy')">
+        <span class="google-avatar" style="background:#e8833a">P</span>
+        <span class="google-account-text"><b>Priya Reddy</b><small>priya.reddy@gmail.com</small></span>
+      </button>
+    </div>
+    <div class="google-other">
+      <p class="google-other-label">Or use another Google account (demo)</p>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="googleDemoName">Full name</label>
+          <input type="text" id="googleDemoName" placeholder="Your name">
+        </div>
+        <div class="form-group">
+          <label for="googleDemoEmail">Google email</label>
+          <input type="email" id="googleDemoEmail" placeholder="you@gmail.com">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="googleDemoRole">I am joining as</label>
+          <select id="googleDemoRole">
+            <option value="donor">Donor</option>
+            <option value="ngo">NGO / Shelter</option>
+            <option value="volunteer">Volunteer</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="googleDemoCity">City <span class="optional">(optional)</span></label>
+          <input type="text" id="googleDemoCity" placeholder="e.g. Hyderabad">
+        </div>
+      </div>
+      <button type="button" class="btn btn-green btn-block" onclick="app.demoGoogleLoginCustom()">Continue with Google (demo)</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ FOOTER ============================ -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-brand-mark">
+        <svg class="brand-mark" viewBox="0 0 72 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M36 44V24" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+          <path d="M36 27C27.5 27 20 22.2 17.5 13.5C26.8 13.5 34 18.3 36 27Z" fill="currentColor"/>
+          <path d="M36 27C44.5 27 52 22.2 54.5 13.5C45.2 13.5 38 18.3 36 27Z" fill="currentColor"/>
+          <path d="M36 19C31.2 14.2 31.6 7.6 36 3C40.4 7.6 40.8 14.2 36 19Z" fill="currentColor"/>
+          <path d="M6 43C12.5 36 22 34.5 30 38.5C32.5 39.8 34.5 41.5 36 43.8C37.5 41.5 39.5 39.8 42 38.5C50 34.5 59.5 36 66 43" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/>
+        </svg>
+        <span class="footer-name">WarmRelay</span>
+      </div>
+      <p class="footer-tagline">Coordinating winter essentials from donors to shelters — with transparent matching, verified delivery, and dignity for everyone.</p>
+      <div class="footer-pills">
+        <span class="footer-pill">Hyderabad pilot</span>
+      </div>
+    </div>
+
+    <div class="footer-col">
+      <h4>Platform</h4>
+      <a href="#" onclick="app.showPage('home'); return false;">Home</a>
+      <a href="#" onclick="app.showPage('donate'); return false;">Donate</a>
+      <a href="#" onclick="app.showPage('requests'); return false;">Requests</a>
+      <a href="#" onclick="app.showPage('deliveries'); return false;">Deliveries</a>
+      <a href="#" onclick="app.showPage('dashboard'); return false;">Dashboard</a>
+      <a href="#" onclick="app.showPage('profile'); return false;">Profile</a>
+    </div>
+
+    <div class="footer-col">
+      <h4>How it works</h4>
+      <p class="footer-note">Donors list items. NGOs post urgent needs. Volunteers claim and deliver with a verification code — so every handoff is confirmed.</p>
+      <p class="footer-note footer-note-strong">Roles: Donor · NGO/Shelter · Volunteer</p>
+    </div>
+
+    <div class="footer-col">
+      <h4>Trust &amp; safety</h4>
+      <p class="footer-note">Mobile number and address are optional. Delivery is confirmed with a unique code. No seeded or fake records — everything you see is created in the app.</p>
+    </div>
+
+    <div class="footer-col footer-contact">
+      <h4>Contact</h4>
+      <p class="footer-contact-name">Chatrapathi Budamala</p>
+      <a class="footer-contact-link" href="mailto:chatrapathibudamala39@gmail.com">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg>
+        <span>chatrapathibudamala39@<wbr>gmail.com</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="footer-bottom">
+    <span>&copy; 2026 WarmRelay. All rights reserved.</span>
+    <span class="footer-bottom-right">Made with care for winter relief coordination.</span>
+  </div>
+</footer>
+
+<!-- Local scripts load first so a slow/blocked CDN never blocks the app -->
+<script src="config.js"></script>
+<script src="js/api.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
+<!-- Leaflet loads async; the app works without it -->
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"
+        onload="window.__leafletReady && window.__leafletReady()"></script>
+
+<!-- Navbar: mobile menu toggle + "More" dropdown (template behaviour) -->
+<script>
+(function () {
+  const nav = document.getElementById("siteNav");
+  const toggle = document.getElementById("navToggle");
+  const menu = document.getElementById("navMenu");
+  if (!nav || !toggle || !menu) return;
+
+  const closeDropdowns = (except) => {
+    nav.querySelectorAll(".nav-dropdown.open").forEach((d) => {
+      if (d !== except) {
+        d.classList.remove("open");
+        const b = d.querySelector(".nav-dropbtn");
+        if (b) b.setAttribute("aria-expanded", "false");
+      }
+    });
+  };
+  const closeMenu = () => {
+    nav.classList.remove("menu-open");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", "Open navigation menu");
+    closeDropdowns();
+  };
+
+  toggle.addEventListener("click", () => {
+    const open = nav.classList.toggle("menu-open");
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+    if (!open) closeDropdowns();
+  });
+
+  nav.querySelectorAll(".nav-dropbtn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const dd = btn.closest(".nav-dropdown");
+      const willOpen = !dd.classList.contains("open");
+      closeDropdowns(dd);
+      dd.classList.toggle("open", willOpen);
+      btn.setAttribute("aria-expanded", String(willOpen));
+    });
+  });
+
+  // Close the mobile panel / dropdown after choosing a destination
+  menu.querySelectorAll("a").forEach((a) => {
+    a.addEventListener("click", () => closeMenu());
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".nav-dropdown")) closeDropdowns();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMenu();
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 1060 && nav.classList.contains("menu-open")) closeMenu();
+  });
+})();
+</script>
+</body>
+</html>
